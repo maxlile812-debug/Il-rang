@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Ticket VIP · Ivan × Guest spécial</title>
+<title>Ticket VIP · Ivan</title>
 <meta name="description" content="Présentation d'opportunité en ligne, chaque jour à 19h. Réserve ton ticket VIP.">
 <meta name="theme-color" content="#5c0008">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -109,7 +109,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
     <div class="eyebrow">Présentation d'opportunité</div>
     <p class="lead">Tu veux un</p>
     <h1>Revenu en plus ?</h1>
-    <p class="neon">Ivan × Guest spécial</p>
+    <p class="neon" id="neon">avec Ivan</p>
     <div class="when">
       <span class="chip"><span id="evDay">Ce soir</span> <b id="evDate"></b></span>
       <span class="chip"><b>19h00</b> · En ligne sur Zoom</span>
@@ -142,7 +142,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
       <div class="done"><p class="big">C'est validé, ta place est réservée !</p><p>Bienvenue parmi les VIP. On se voit <span id="doneDay">ce soir</span> à 19h.</p></div>
       <article class="ticket" aria-label="Ton ticket VIP">
         <div class="t-top">
-          <div class="t-brand"><span>Ivan × Guest spécial</span><span>Admit one</span></div>
+          <div class="t-brand"><span id="tBrand">Présentation · Ivan</span><span>Admit one</span></div>
           <div class="t-vip">VIP</div>
           <div class="t-name" id="tName"></div>
         </div>
@@ -193,7 +193,7 @@ const start = genevaToUtc(EV.y, EV.m, EV.d, HOUR), end = new Date(start.getTime(
 const icsTime = dt => dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 const LONG = cap(JOURS[EV.wd]) + " " + EV.d + " " + MOIS[EV.m-1];
-const EVENT = { title: "Présentation d'opportunité · Ivan × Guest spécial", startUtc: icsTime(start), endUtc: icsTime(end) };
+const EVENT = { title: "Présentation d'opportunité avec Ivan", startUtc: icsTime(start), endUtc: icsTime(end) };
 const KEY = "vip-ticket-" + ymd;
 document.getElementById("evDay").textContent = isToday ? "Ce soir," : "Demain,";
 document.getElementById("evDate").textContent = JOURS[EV.wd] + " " + EV.d + " " + MOIS[EV.m-1];
@@ -288,6 +288,14 @@ form.addEventListener("submit", async e => {
   btn.disabled = false; btn.textContent = "Obtenir mon ticket VIP";
 });
 function fail(msg){ err.textContent = msg; err.hidden = false; }
+
+// Guest spécial : activé ou non dans config.json ("guest": true / false)
+fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(c => {
+  if (!c || c.guest !== true) return;
+  $("neon").textContent = "Ivan × Guest spécial";
+  $("tBrand").textContent = "Ivan × Guest spécial";
+  EVENT.title = "Présentation d'opportunité · Ivan × Guest spécial";
+}).catch(() => {});
 
 const existing = load();
 if (existing) showTicket(existing);

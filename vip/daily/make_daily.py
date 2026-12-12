@@ -3,7 +3,7 @@
 Lancé chaque matin par .github/workflows/affiche-du-jour.yml.
 Sorties : vip/affiche-du-jour.png et vip/qr-du-jour.png
 """
-import datetime, os, zoneinfo
+import datetime, json, os, zoneinfo
 import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
@@ -31,7 +31,14 @@ def main():
     q = qr.make_image(fill_color="black", back_color="white").convert("RGB")
     q.save(os.path.join(VIP, "qr-du-jour.png"))
 
-    bg = Image.open(os.path.join(HERE, "base.png")).convert("RGB")
+    # Guest spécial : activé ou non dans vip/config.json ("guest": true / false)
+    try:
+        with open(os.path.join(VIP, "config.json"), encoding="utf-8") as fh:
+            guest = json.load(fh).get("guest") is True
+    except (OSError, ValueError):
+        guest = False
+    base = "base-guest.png" if guest else "base.png"
+    bg = Image.open(os.path.join(HERE, base)).convert("RGB")
     W = bg.width
     d = ImageDraw.Draw(bg, "RGBA")
     gold = (255, 205, 80)
