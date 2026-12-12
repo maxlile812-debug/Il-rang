@@ -156,6 +156,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
         </div>
       </article>
       <p class="hint">Fais une capture d'écran de ton ticket. Connecte-toi 5 min avant le début.</p>
+      <p class="hint" id="zoomInfo"></p>
       <a class="btn btn-gold" id="zoomBtn" href="#" target="_blank" rel="noopener">Rejoindre le Zoom</a>
       <a class="btn btn-ghost" id="gcal" href="#" target="_blank" rel="noopener">Ajouter à Google Agenda</a>
       <button class="btn-ghost" id="ics" type="button">Ajouter à l'agenda du téléphone</button>
@@ -170,7 +171,9 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
 // === Réglages ===
 // FORM_ENDPOINT : adresse FormSubmit qui t'envoie chaque inscription par email.
 const FORM_ENDPOINT = "https://formsubmit.co/ajax/lorenzzoivan@gmail.com";
-const ZOOM_URL = "https://us05web.zoom.us/j/87581866477?pwd=ic0aaEWNrbusApuCRxmp8D73aSgY83.1";
+// Lien Zoom par défaut ; celui de config.json le remplace s'il est renseigné.
+let ZOOM_URL = "https://us05web.zoom.us/j/89141871929?pwd=oxVQ5nxZh9S5Yco3ZmupMaT2MDJ9eR.1";
+let ZOOM_ID = "891 4187 1929", ZOOM_CODE = "4XjwMS";
 // === Date automatique : la présentation du jour à 19h (heure de Genève). Après 20h, on passe au lendemain. ===
 const TZ = "Europe/Zurich", HOUR = 19, SWITCH_HOUR = 20;
 const JOURS = ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
@@ -220,12 +223,16 @@ function showTicket(t){
 function save(t){ try { localStorage.setItem(KEY, JSON.stringify(t)); } catch(e) {} }
 function load(){ try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch(e) { return null; } }
 
+function applyZoom(){
 $("zoomBtn").href = ZOOM_URL;
+$("zoomInfo").textContent = ZOOM_ID ? "ID de réunion : " + ZOOM_ID + (ZOOM_CODE ? " · Code secret : " + ZOOM_CODE : "") : "";
 $("gcal").href = "https://calendar.google.com/calendar/render?action=TEMPLATE"
   + "&text=" + encodeURIComponent(EVENT.title)
   + "&dates=" + EVENT.startUtc + "/" + EVENT.endUtc
   + "&details=" + encodeURIComponent("Lien Zoom : " + ZOOM_URL)
   + "&location=" + encodeURIComponent("Zoom");
+}
+applyZoom();
 
 $("ics").addEventListener("click", () => {
   const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Ivan//VIP//FR","BEGIN:VEVENT",
@@ -291,6 +298,7 @@ function fail(msg){ err.textContent = msg; err.hidden = false; }
 
 // Guest spécial : activé ou non dans config.json ("guest": true / false)
 fetch("config.json?t=" + Date.now(), { cache: "no-store" }).then(r => r.json()).then(c => {
+  if (c && typeof c.zoom === "string" && c.zoom.startsWith("https://")) { ZOOM_URL = c.zoom; ZOOM_ID = c.zoomId || ""; ZOOM_CODE = c.zoomCode || ""; applyZoom(); }
   if (!c || c.guest !== true) return;
   $("neon").textContent = "Ivan × Guest spécial";
   $("tBrand").textContent = "Ivan × Guest spécial";
