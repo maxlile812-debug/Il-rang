@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ticket VIP · Ivan × Guest spécial</title>
-<meta name="description" content="Présentation d'opportunité en ligne, dimanche 29 novembre à 19h. Réserve ton ticket VIP.">
+<meta name="description" content="Présentation d'opportunité en ligne, chaque jour à 19h. Réserve ton ticket VIP.">
 <meta name="theme-color" content="#5c0008">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -111,7 +111,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
     <h1>Revenu en plus ?</h1>
     <p class="neon">Ivan × Guest spécial</p>
     <div class="when">
-      <span class="chip">Dimanche <b>29 novembre</b></span>
+      <span class="chip"><span id="evDay">Ce soir</span> <b id="evDate"></b></span>
       <span class="chip"><b>19h00</b> · En ligne sur Zoom</span>
     </div>
     </div>
@@ -139,7 +139,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
 
   <section id="ticketView" hidden>
     <div class="actions">
-      <div class="done"><p class="big">C'est validé, ta place est réservée !</p><p>Bienvenue parmi les VIP. On se voit dimanche à 19h.</p></div>
+      <div class="done"><p class="big">C'est validé, ta place est réservée !</p><p>Bienvenue parmi les VIP. On se voit <span id="doneDay">ce soir</span> à 19h.</p></div>
       <article class="ticket" aria-label="Ton ticket VIP">
         <div class="t-top">
           <div class="t-brand"><span>Ivan × Guest spécial</span><span>Admit one</span></div>
@@ -148,7 +148,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
         </div>
         <div class="t-perf" aria-hidden="true"></div>
         <div class="t-bottom">
-          <div><div class="t-k">Date</div><div class="t-v">Dim. 29 nov.</div></div>
+          <div><div class="t-k">Date</div><div class="t-v" id="tDate"></div></div>
           <div><div class="t-k">Heure</div><div class="t-v">19h00</div></div>
           <div><div class="t-k">Lieu</div><div class="t-v">Zoom</div></div>
           <div><div class="t-k">Accès</div><div class="t-v">Présentation</div></div>
@@ -163,7 +163,7 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
     </div>
   </section>
 
-  <footer>Dimanche 29 novembre · 19h00 (heure de Genève) · En ligne</footer>
+  <footer><span id="footDate"></span> · 19h00 (heure de Genève) · En ligne</footer>
 </main>
 
 <script>
@@ -171,8 +171,35 @@ footer{text-align:center;color:var(--muted);font-size:.75rem;opacity:.8}
 // FORM_ENDPOINT : adresse FormSubmit qui t'envoie chaque inscription par email.
 const FORM_ENDPOINT = "https://formsubmit.co/ajax/lorenzzoivan@gmail.com";
 const ZOOM_URL = "https://us05web.zoom.us/j/87581866477?pwd=ic0aaEWNrbusApuCRxmp8D73aSgY83.1";
-const EVENT = { title: "Présentation d'opportunité · Ivan × Guest spécial", startUtc: "20261129T180000Z", endUtc: "20261129T190000Z" };
-const KEY = "vip-ticket-2026-11-29";
+// === Date automatique : la présentation du jour à 19h (heure de Genève). Après 20h, on passe au lendemain. ===
+const TZ = "Europe/Zurich", HOUR = 19, SWITCH_HOUR = 20;
+const JOURS = ["dimanche","lundi","mardi","mercredi","jeudi","vendredi","samedi"];
+const MOIS = ["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
+function genevaParts(date){
+  const o = {}; for (const p of new Intl.DateTimeFormat("en-GB",{timeZone:TZ,year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(date)) o[p.type]=p.value;
+  return { y:+o.year, m:+o.month, d:+o.day, h:+o.hour, min:+o.minute };
+}
+function genevaToUtc(y,m,d,h){ // instant UTC de y-m-d h:00 à Genève
+  let t = Date.UTC(y,m-1,d,h);
+  for (let i=0;i<2;i++){ const g = genevaParts(new Date(t)); t -= (Date.UTC(g.y,g.m-1,g.d,g.h,g.min) - Date.UTC(y,m-1,d,h)); }
+  return new Date(t);
+}
+const nowG = genevaParts(new Date());
+let ev = new Date(Date.UTC(nowG.y, nowG.m-1, nowG.d + (nowG.h >= SWITCH_HOUR ? 1 : 0)));
+const EV = { y:ev.getUTCFullYear(), m:ev.getUTCMonth()+1, d:ev.getUTCDate(), wd:ev.getUTCDay() };
+const isToday = EV.d === nowG.d && EV.m === nowG.m;
+const ymd = "" + EV.y + String(EV.m).padStart(2,"0") + String(EV.d).padStart(2,"0");
+const start = genevaToUtc(EV.y, EV.m, EV.d, HOUR), end = new Date(start.getTime() + 3600e3);
+const icsTime = dt => dt.toISOString().replace(/[-:]/g,"").replace(/\.\d{3}/,"");
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+const LONG = cap(JOURS[EV.wd]) + " " + EV.d + " " + MOIS[EV.m-1];
+const EVENT = { title: "Présentation d'opportunité · Ivan × Guest spécial", startUtc: icsTime(start), endUtc: icsTime(end) };
+const KEY = "vip-ticket-" + ymd;
+document.getElementById("evDay").textContent = isToday ? "Ce soir," : "Demain,";
+document.getElementById("evDate").textContent = JOURS[EV.wd] + " " + EV.d + " " + MOIS[EV.m-1];
+document.getElementById("doneDay").textContent = isToday ? "ce soir" : "demain";
+document.getElementById("tDate").textContent = cap(JOURS[EV.wd]).slice(0,3) + ". " + EV.d + " " + ["janv.","févr.","mars","avr.","mai","juin","juil.","août","sept.","oct.","nov.","déc."][EV.m-1];
+document.getElementById("footDate").textContent = LONG;
 
 const $ = id => document.getElementById(id);
 const form = $("form"), err = $("err"), btn = $("submit");
@@ -202,14 +229,14 @@ $("gcal").href = "https://calendar.google.com/calendar/render?action=TEMPLATE"
 
 $("ics").addEventListener("click", () => {
   const ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Ivan//VIP//FR","BEGIN:VEVENT",
-    "UID:vip-20261129@ivan","DTSTAMP:20261125T000000Z",
+    "UID:vip-" + ymd + "@ivan","DTSTAMP:" + icsTime(new Date()),
     "DTSTART:" + EVENT.startUtc, "DTEND:" + EVENT.endUtc,
     "SUMMARY:" + EVENT.title, "DESCRIPTION:Lien Zoom : " + ZOOM_URL, "LOCATION:Zoom", "URL:" + ZOOM_URL,
     "BEGIN:VALARM","TRIGGER:-PT30M","ACTION:DISPLAY","DESCRIPTION:La présentation commence dans 30 min","END:VALARM",
     "END:VEVENT","END:VCALENDAR"].join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
-  a.download = "presentation-29-novembre.ics";
+  a.download = "presentation-" + ymd + ".ics";
   document.body.appendChild(a); a.click(); a.remove();
 });
 $("reset").addEventListener("click", () => {
@@ -230,8 +257,8 @@ form.addEventListener("submit", async e => {
   btn.disabled = true; btn.textContent = "Envoi en cours…";
   const fields = {
     "Ticket": t.num, "Prénom": t.prenom, "Nom": t.nom, "WhatsApp": t.whatsapp, "Email": t.email,
-    "Événement": "Dimanche 29 novembre, 19h00 (Zoom)",
-    _subject: "Nouveau ticket VIP : " + t.prenom + " " + t.nom + " (" + t.num + ")",
+    "Événement": LONG + ", 19h00 (Zoom)",
+    _subject: "Ticket VIP " + EV.d + "/" + EV.m + " : " + t.prenom + " " + t.nom + " (" + t.num + ")",
     _template: "table", _captcha: "false"
   };
   // Hors connexion : on ne peut rien envoyer, on le dit.
