@@ -1,0 +1,32 @@
+name: Affiche du jour
+
+on:
+  schedule:
+    - cron: "7 4 * * *"   # chaque matin vers 5h (heure de Genève)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+concurrency:
+  group: affiche-du-jour
+  cancel-in-progress: false
+
+jobs:
+  affiche:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pillow==11.0.0 qrcode==8.0
+      - run: python vip/daily/make_daily.py
+      - name: Publier l'affiche du jour
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vip/affiche-du-jour.png vip/qr-du-jour.png
+          git diff --cached --quiet && exit 0
+          git commit -m "Affiche du jour : $(TZ=Europe/Zurich date +%F)"
+          git push
