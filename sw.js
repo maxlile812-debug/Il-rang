@@ -1,4 +1,4 @@
-const CACHE="ilrang-v2";
+const CACHE="ilrang-v3";
 const STATE="ilrang-state";
 const ASSETS=["./","index.html","manifest.webmanifest","icons/icon-180.png","icons/icon-192.png","icons/icon-512.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(ASSETS)));self.skipWaiting()});
@@ -10,26 +10,25 @@ self.addEventListener("fetch",e=>{
 });
 
 /* ---------- Rappels ---------- */
-const ANCHOR=Date.UTC(2026,10,18);
-const dayKey=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
-const dayIndex=d=>Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-ANCHOR)/864e5);
 const mod=(a,b)=>((a%b)+b)%b;
-const isDue=(m,d)=>{const e=m.every||1;return mod(dayIndex(d),e)===mod(m.off||0,e)};
+const isDue=(m,i)=>{const e=m.every||1;return mod(i,e)===mod(m.off||0,e)};
 
 async function reminderBody(){
   try{
     const r=await (await caches.open(STATE)).match("./state.json");
-    if(!r)return "Pense à valider tes missions du jour.";
-    const st=await r.json(),now=new Date(),day=(st.days||{})[dayKey(now)]||{done:{}};
-    const left=(st.missions||[]).filter(m=>isDue(m,now)&&!(m.id in (day.done||{})));
+    if(!r)return "Pense à valider tes missions.";
+    const st=await r.json();
+    // Ancien format (avant les séries) : l'appli n'a pas encore été rouverte
+    if(!st.serie)return "Ouvre l'appli pour voir ta série de missions en cours.";
+    const left=(st.missions||[]).filter(m=>isDue(m,st.serie.i)&&!(m.id in st.serie.done));
     if(!left.length)return null;
     return `Il te reste ${left.length} mission${left.length>1?"s":""} : ${left.map(m=>m.n).join(", ")}`;
-  }catch(e){return "Pense à valider tes missions du jour."}
+  }catch(e){return "Pense à valider tes missions."}
 }
 self.addEventListener("push",e=>{
   e.waitUntil(reminderBody().then(body=>
     // Le téléphone exige d'afficher quelque chose à chaque push : si tout est fait, on le dit simplement.
-    self.registration.showNotification("IL Rang",{body:body||"Toutes tes missions du jour sont validées.",icon:"icons/icon-192.png",badge:"icons/icon-192.png",tag:"rappel",renotify:!!body})
+    self.registration.showNotification("IL Rang",{body:body||"Série terminée. Ouvre l'appli pour débloquer la suivante.",icon:"icons/icon-192.png",badge:"icons/icon-192.png",tag:"rappel",renotify:!!body})
   ));
 });
 self.addEventListener("notificationclick",e=>{

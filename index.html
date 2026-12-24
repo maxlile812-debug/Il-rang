@@ -148,10 +148,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
 
   <!-- Missions -->
   <section id="view-missions" class="view" style="display:flex;flex-direction:column;gap:14px">
-    <div class="head"><h2>Missions du jour</h2><button class="link" id="editBtn">Modifier</button></div>
+    <div class="head"><h2>Série en cours</h2><button class="link" id="editBtn">Modifier</button></div>
     <div class="today" id="todayStrip"></div>
     <div class="list" id="missions"></div>
     <div class="bonus" id="bonus"></div>
+    <button class="btn" type="button" id="nextSerie" hidden>Passer à la série suivante</button>
     <div class="sync" id="tomorrow"></div>
     <form class="add" id="addForm" hidden>
       <input id="newName" placeholder="Nouvelle mission" maxlength="40" required>
@@ -159,7 +160,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
         <option value="10">+10 XP</option><option value="15">+15 XP</option><option value="20" selected>+20 XP</option><option value="30">+30 XP</option><option value="40">+40 XP</option><option value="50">+50 XP</option>
       </select>
       <select id="newEvery" aria-label="Fréquence">
-        <option value="1">Chaque jour</option><option value="2">1 jour sur 2</option><option value="3">1 jour sur 3</option>
+        <option value="1">Chaque série</option><option value="2">1 série sur 2</option><option value="3">1 série sur 3</option>
       </select>
       <button class="btn" type="submit">Ajouter</button>
     </form>
@@ -182,20 +183,20 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid 
   <section id="view-history" class="view" hidden style="flex-direction:column;gap:14px">
     <div class="head"><h2>Historique</h2><span class="sub">14 derniers jours</span></div>
     <div class="stats">
-      <div class="stat"><div class="v" id="sBest">0</div><div class="k">Meilleure série</div></div>
-      <div class="stat"><div class="v" id="sPerfect">0</div><div class="k">Journées parfaites</div></div>
+      <div class="stat"><div class="v" id="sBest">0</div><div class="k">Jours d'affilée, record</div></div>
+      <div class="stat"><div class="v" id="sPerfect">0</div><div class="k">Séries de missions terminées</div></div>
       <div class="stat"><div class="v" id="sDays">0</div><div class="k">Jours actifs</div></div>
     </div>
     <div class="chart">
       <div class="bars" id="bars"></div>
-      <div class="legend"><span style="--d:var(--good)">Journée parfaite</span><span style="--d:var(--accent)">Aujourd'hui</span></div>
+      <div class="legend"><span style="--d:var(--good)">Série terminée</span><span style="--d:var(--accent)">Aujourd'hui</span></div>
     </div>
   </section>
 
   <!-- Rappels -->
   <section id="view-remind" class="view" hidden style="flex-direction:column;gap:14px">
     <div class="head"><h2>Rappels</h2><span class="sub" id="remindSub">Désactivés</span></div>
-    <p class="note">À ces deux heures, si des missions du jour ne sont pas validées, ton téléphone te le rappelle avec la liste.</p>
+    <p class="note">À ces deux heures, si des missions de ta série ne sont pas validées, ton téléphone te le rappelle avec la liste.</p>
     <div class="card2">
       <div class="times">
         <label for="t1">1er rappel<input type="time" id="t1" value="14:00"></label>
@@ -251,7 +252,7 @@ const RANKS=[
   {k:"NATION",n:"Nation",min:24000,c:"#f5c542"}
 ];
 const PERFECT_BONUS=25;
-/* every = tous les X jours, off = décalage dans le cycle (jour 0 = 18 nov. 2026) */
+/* every = une série sur X, off = décalage. Une série reste affichée jusqu'à ce que toutes ses missions soient validées. */
 const DEFAULT_MISSIONS=[
   {id:"course",n:"Course",xp:30,every:2,off:0},
   {id:"marche",n:"Marche",xp:15,every:2,off:1},
@@ -263,8 +264,18 @@ const DEFAULT_MISSIONS=[
   {id:"podcast",n:"Podcast SOS",xp:15,every:1,off:0},
   {id:"trading",n:"Graphique trading",xp:20,every:1,off:0}
 ];
-const VERSION=3;
-function migrate(s){if(s.v===VERSION)return false;if((s.v||0)<2)s.missions=DEFAULT_MISSIONS.map(m=>({...m}));else DEFAULT_MISSIONS.forEach(m=>{if(!s.missions.some(x=>x.id===m.id))s.missions.push({...m})});s.v=VERSION;return true}
+const VERSION=4;
+function migrate(s){
+  if(s.v===VERSION&&s.serie)return false;
+  if((s.v||0)<2)s.missions=DEFAULT_MISSIONS.map(m=>({...m}));
+  else if(s.v<3)DEFAULT_MISSIONS.forEach(m=>{if(!s.missions.some(x=>x.id===m.id))s.missions.push({...m})});
+  if(!s.serie){
+    /* v4 : la série en cours reprend les missions du jour, avec ce qui est déjà validé */
+    const k=dayKey(),i=dayIndex(),d=(s.days||(s.days={}))[k];
+    s.serie={i,done:{},bonusDay:null};
+    if(d){const done={};for(const [id,xp] of Object.entries(d.done||{})){done[i+"_"+id]=xp;s.serie.done[id]=k}d.done=done;if(d.bonus){d.bonus=1;s.serie.bonusDay=k}}
+  }
+  s.v=VERSION;return true}
 const ANCHOR=Date.UTC(2026,10,18);
 const LS="ilRangApp";
 const $=id=>document.getElementById(id);
@@ -272,19 +283,30 @@ const $=id=>document.getElementById(id);
 function dayKey(d=new Date()){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
 function dayIndex(d=new Date()){return Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-ANCHOR)/864e5)}
 function mod(a,b){return((a%b)+b)%b}
-function isDue(m,d=new Date()){const e=m.every||1;return mod(dayIndex(d),e)===mod(m.off||0,e)}
-function todays(d=new Date()){return S.missions.filter(m=>isDue(m,d))}
-function freqLabel(m){return(m.every||1)===1?"Chaque jour":`1 jour sur ${m.every}`}
-function fresh(){return {v:VERSION,missions:DEFAULT_MISSIONS.map(m=>({...m})),days:{},legacy:0,updatedAt:0}}
+function isDue(m,i=S.serie.i){const e=m.every||1;return mod(i,e)===mod(m.off||0,e)}
+function serieMissions(i=S.serie.i){return S.missions.filter(m=>isDue(m,i))}
+function isDone(m){return m.id in S.serie.done}
+function serieComplete(){return S.missions.length>0&&serieMissions().every(isDone)}
+function nextIndex(){let i=S.serie.i+1;for(let n=0;n<12&&!serieMissions(i).length;n++)i++;return i}
+/* Le bonus est compté une fois par série, le jour où elle est terminée. */
+function syncBonus(){
+  const all=serieMissions().length>0&&serieComplete(),s=S.serie;
+  if(all&&!s.bonusDay){const d=today();d.bonus=Number(d.bonus||0)+1;s.bonusDay=dayKey()}
+  else if(!all&&s.bonusDay){const d=S.days[s.bonusDay];if(d)d.bonus=Math.max(0,Number(d.bonus||0)-1);s.bonusDay=null}
+}
+function freqLabel(m){return(m.every||1)===1?"Chaque série":`1 série sur ${m.every}`}
+function fresh(){return {v:VERSION,missions:DEFAULT_MISSIONS.map(m=>({...m})),days:{},serie:{i:dayIndex(),done:{},bonusDay:null},legacy:0,updatedAt:0}}
 
 let S=fresh();
 try{const raw=localStorage.getItem(LS);if(raw)S=JSON.parse(raw);else{const old=JSON.parse(localStorage.getItem("ilRank")||"null");if(old&&old.xp)S.legacy=old.xp;}}catch(e){}
 if(!S.missions)S=fresh();
 migrate(S);
+/* Enregistré tout de suite : la série en cours ne doit pas changer au prochain lancement */
+try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
 
 let editing=false;
 
-function dayXp(day){if(!day)return 0;let t=0;for(const v of Object.values(day.done||{}))t+=v;if(day.bonus)t+=PERFECT_BONUS;return t}
+function dayXp(day){if(!day)return 0;let t=0;for(const v of Object.values(day.done||{}))t+=v;return t+Number(day.bonus||0)*PERFECT_BONUS}
 function totalXp(){let t=S.legacy||0;for(const d of Object.values(S.days))t+=dayXp(d);return t}
 /* Cycles : XP du cycle = XP total - base. Le lendemain du passage Nation, on repart au rang E (cycle suivant). */
 function cycleXp(){return totalXp()-(S.base||0)}
@@ -300,7 +322,7 @@ function streakFrom(date){let n=0;const d=new Date(date);while(activeDay(dayKey(
 function currentStreak(){const t=new Date();if(activeDay(dayKey(t)))return streakFrom(t);t.setDate(t.getDate()-1);return streakFrom(t)}
 function bestStreak(){const keys=Object.keys(S.days).filter(activeDay).sort();let best=0,run=0,prev=null;for(const k of keys){const d=new Date(k+"T12:00");if(prev&&(d-prev)/864e5<1.5)run++;else run=1;best=Math.max(best,run);prev=d}return best}
 
-function today(){const k=dayKey();if(!S.days[k])S.days[k]={done:{},bonus:false};return S.days[k]}
+function today(){const k=dayKey();if(!S.days[k])S.days[k]={done:{},bonus:0};return S.days[k]}
 
 function setRankColors(r){document.documentElement.style.setProperty("--rank",r.c)}
 
@@ -317,11 +339,10 @@ function renderStatus(){
 }
 
 function renderMissions(){
-  const day=S.days[dayKey()]||{done:{}};
   const list=$("missions");list.innerHTML="";
-  const shown=editing?S.missions:todays();
+  const shown=editing?S.missions:serieMissions();
   shown.forEach(m=>{
-    const done=m.id in (day.done||{});
+    const done=isDone(m);
     const row=document.createElement(editing?"div":"button");
     row.className="mission"+(done&&!editing?" done":"");
     if(!editing){row.type="button";row.setAttribute("aria-pressed",done)}
@@ -332,15 +353,15 @@ function renderMissions(){
     else row.onclick=e=>toggle(m,e);
     list.appendChild(row);
   });
-  const tm=todays(),n=tm.length,c=tm.filter(m=>m.id in (day.done||{})).length;
+  const tm=serieMissions(),n=tm.length,c=tm.filter(isDone).length,full=serieComplete();
   $("todayStrip").innerHTML=tm.map((m,i)=>`<span class="${i<c?"on":""}"></span>`).join("");
-  const tmr=new Date();tmr.setDate(tmr.getDate()+1);
-  const nx=todays(tmr).filter(m=>(m.every||1)>1).map(m=>m.n);
-  $("tomorrow").textContent=nx.length?"Demain : "+nx.join(", "):"";
+  const nx=serieMissions(nextIndex()).filter(m=>(m.every||1)>1).map(m=>m.n);
+  $("tomorrow").textContent=nx.length?"Série suivante : "+nx.join(", "):"";
+  $("nextSerie").hidden=editing||!full;
   $("tomorrow").hidden=editing||!nx.length;
   const b=$("bonus");
-  b.classList.toggle("on",!!day.bonus);
-  b.textContent=day.bonus?`Journée parfaite : +${PERFECT_BONUS} XP de bonus encaissés`:`${c}/${n} missions · valide tout pour +${PERFECT_BONUS} XP de bonus`;
+  b.classList.toggle("on",full);
+  b.textContent=full?`Série terminée : +${PERFECT_BONUS} XP de bonus encaissés`:`${c}/${n} missions · valide tout pour débloquer la suite et +${PERFECT_BONUS} XP`;
   b.hidden=editing;
   $("addForm").hidden=!editing;
   $("editBtn").textContent=editing?"Terminé":"Modifier";
@@ -357,7 +378,7 @@ function renderLadder(){
 
 function renderHistory(){
   $("sBest").textContent=bestStreak();
-  $("sPerfect").textContent=Object.values(S.days).filter(d=>d.bonus).length;
+  $("sPerfect").textContent=Object.values(S.days).reduce((t,d)=>t+Number(d.bonus||0),0);
   $("sDays").textContent=Object.keys(S.days).filter(activeDay).length;
   const days=[];for(let i=13;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);days.push(d)}
   const vals=days.map(d=>dayXp(S.days[dayKey(d)]));const max=Math.max(60,...vals);
@@ -370,13 +391,11 @@ function render(){checkCycle();const i=renderStatus();renderMissions();renderLad
 
 function toggle(m,e){
   const before=rankIndex(cycleXp());
-  const day=today();
-  if(m.id in day.done)delete day.done[m.id];
-  else{day.done[m.id]=m.xp;floatXp("+"+m.xp,e)}
-  const tm=todays();
-  const all=tm.length>0&&tm.every(x=>x.id in day.done);
-  if(all&&!day.bonus){day.bonus=true;setTimeout(()=>floatXp("+"+PERFECT_BONUS+" bonus",e),300)}
-  if(!all)day.bonus=false;
+  const s=S.serie,key=s.i+"_"+m.id;
+  if(isDone(m)){const d=S.days[s.done[m.id]];if(d)delete d.done[key];delete s.done[m.id]}
+  else{today().done[key]=m.xp;s.done[m.id]=dayKey();floatXp("+"+m.xp,e)}
+  const had=s.bonusDay;syncBonus();
+  if(s.bonusDay&&!had)setTimeout(()=>floatXp("+"+PERFECT_BONUS+" bonus",e),300);
   if(navigator.vibrate)try{navigator.vibrate(12)}catch(_){}
   commit();
   const after=rankIndex(cycleXp());
@@ -399,14 +418,15 @@ function rankUp(i){
 $("upClose").onclick=()=>{$("overlay").hidden=true};
 
 function commit(){
+  syncBonus();
   S.updatedAt=Date.now();
   try{localStorage.setItem(LS,JSON.stringify(S))}catch(e){}
   render();
   mirror();
 }
 /* Copie l'état pour le service worker (il ne peut pas lire localStorage) : il s'en sert pour savoir ce qui manque au moment du rappel */
-function mirror(){try{if(!("caches" in window))return;const days={};for(let i=0;i<2;i++){const d=new Date();d.setDate(d.getDate()-i);const k=dayKey(d);if(S.days[k])days[k]=S.days[k]}
-  caches.open("ilrang-state").then(c=>c.put("./state.json",new Response(JSON.stringify({missions:S.missions,days}),{headers:{"Content-Type":"application/json"}}))).catch(()=>{})}catch(e){}}
+function mirror(){try{if(!("caches" in window))return;
+  caches.open("ilrang-state").then(c=>c.put("./state.json",new Response(JSON.stringify({missions:S.missions,serie:S.serie}),{headers:{"Content-Type":"application/json"}}))).catch(()=>{})}catch(e){}}
 
 /* ---------- Rappels (Web Push) ---------- */
 const PK="ilRangPush";
@@ -417,7 +437,7 @@ const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,
 const unb64u=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")+"===".slice((s.length+3)%4)),c=>c.charCodeAt(0));
 const standalone=()=>matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
 const pushOk=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
-function remaining(){const day=S.days[dayKey()]||{done:{}};return todays().filter(m=>!(m.id in (day.done||{})))}
+function remaining(){return serieMissions().filter(m=>!isDone(m))}
 function codeText(){return JSON.stringify({s:P.sub,k:P.keys,t:[P.t1,P.t2],tz:Intl.DateTimeFormat().resolvedOptions().timeZone})}
 function renderRemind(){
   $("t1").value=P.t1;$("t2").value=P.t2;
@@ -457,7 +477,7 @@ async function testPush(){
   try{
     if(Notification.permission!=="granted"&&(await Notification.requestPermission())!=="granted"){renderRemind();return}
     const reg=await navigator.serviceWorker.ready,r=remaining();
-    await reg.showNotification("IL Rang",{body:r.length?`Il te reste ${r.length} mission${r.length>1?"s":""} : ${r.map(m=>m.n).join(", ")}`:"Toutes tes missions du jour sont validées.",icon:"icons/icon-192.png",badge:"icons/icon-192.png",tag:"rappel"});
+    await reg.showNotification("IL Rang",{body:r.length?`Il te reste ${r.length} mission${r.length>1?"s":""} : ${r.map(m=>m.n).join(", ")}`:"Série terminée. Ouvre l'appli pour débloquer la suivante.",icon:"icons/icon-192.png",badge:"icons/icon-192.png",tag:"rappel"});
   }catch(e){$("pushHint").textContent="Test impossible : "+(e&&e.message||e);$("pushHint").className="note warn"}
 }
 $("t1").onchange=e=>{P.t1=e.target.value||"14:00";saveP();renderRemind()};
@@ -467,10 +487,11 @@ $("pushTest").onclick=testPush;
 $("pushCopy").onclick=()=>{const t=$("pushCode");navigator.clipboard.writeText(t.value).then(()=>{$("pushCopy").textContent="Copié ✓";setTimeout(()=>$("pushCopy").textContent="Copier le code",1500)}).catch(()=>{t.focus();t.select()})};
 function setSync(t){$("sync").textContent=t}
 
+$("nextSerie").onclick=()=>{if(!serieComplete())return;S.serie={i:nextIndex(),done:{},bonusDay:null};commit();scrollTo({top:0})};
 $("editBtn").onclick=()=>{editing=!editing;renderMissions()};
 $("addForm").addEventListener("submit",e=>{e.preventDefault();const n=$("newName").value.trim();if(!n)return;
   const every=+$("newEvery").value;
-  S.missions.push({id:"m"+Date.now().toString(36),n,xp:+$("newXp").value,every,off:mod(dayIndex(),every)});$("newName").value="";commit()});
+  S.missions.push({id:"m"+Date.now().toString(36),n,xp:+$("newXp").value,every,off:mod(S.serie.i,every)});$("newName").value="";commit()});
 
 $("resetAsk").onclick=()=>{$("resetConfirm").hidden=false;$("resetConfirm").style.display="flex";$("resetAsk").hidden=true};
 $("resetNo").onclick=()=>{$("resetConfirm").hidden=true;$("resetConfirm").style.display="";$("resetAsk").hidden=false};
